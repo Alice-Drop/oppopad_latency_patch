@@ -121,7 +121,7 @@
 | macOS（Intel + Apple Silicon） | [`PenFast-Desktop-macos.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（`PenFast.app`，13 MB） | 解压后双击 `PenFast.app`；首次打开如被 Gatekeeper 拦，右键 → 打开。PyInstaller 6.22.3 构建 |
 | Linux | 无预编译包 | 源码运行 `python3 pc-tool/PenFast.py`（需系统 python3 + tkinter）；仓库自带 linux 版 adb |
 
-> 发布包内嵌的 adb 来自 Google 官方 Android platform-tools（Windows 含 `AdbWinApi.dll`、`AdbWinUsbApi.dll`，附 `NOTICE.txt`；adb 源码属于 AOSP，Apache-2.0 许可）。仓库源码检出后也可直接运行 `python3 pc-tool/PenFast.py`（需自装 pyinstaller 仅用于重新打包；运行时可用系统 `pc-tool/platform-tools/` 里的 adb）。
+> 发布包内嵌的 adb 来自 Google 官方 Android platform-tools（Windows 含 `AdbWinApi.dll`、`AdbWinUsbApi.dll`；adb 源码属于 AOSP，Apache-2.0 许可，`NOTICE-adb.txt` 已随发布包附带，仓库见 `pc-tool/platform-tools/NOTICE.txt`）。仓库源码检出后也可直接运行 `python3 pc-tool/PenFast.py`（需自装 pyinstaller 仅用于重新打包；运行时可用系统 `pc-tool/platform-tools/` 里的 adb）。
 
 界面包括：
 
