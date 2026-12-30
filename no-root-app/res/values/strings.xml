@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PenFast 笔键快切</string>
+    <string name="service_label">PenFast 笔键快切</string>
+    <string name="accessibility_desc">监听手写笔笔身按键（KEY_F21），按下瞬间发出 OPPO 笔记应用的切换广播，绕过系统 200ms 延迟。不读取屏幕内容，不申请任何权限，不需要 root 或电脑。</string>
+</resources>
