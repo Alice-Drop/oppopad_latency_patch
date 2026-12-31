@@ -20,7 +20,8 @@ deploy() {
   "$ADB" push "$SRC/penfast_run.sh" /data/local/tmp/pf_run.sh >/dev/null || return 1
   "$ADB" push "$SRC/module.prop" /data/local/tmp/pf_module.prop >/dev/null || return 1
   "$ADB" push "$SRC/penfast_action" /data/local/tmp/pf_action >/dev/null || return 1
-  sh_su "mkdir -p $MODDIR; cp /data/local/tmp/penfast.jar $MODDIR/penfast.jar; cp /data/local/tmp/pf_service.sh $MODDIR/service.sh; cp /data/local/tmp/pf_run.sh $MODDIR/penfast_run.sh; cp /data/local/tmp/pf_module.prop $MODDIR/module.prop; cp /data/local/tmp/pf_action $MODDIR/penfast_action; chmod 755 $MODDIR/service.sh $MODDIR/penfast_run.sh; chmod 644 $MODDIR/penfast.jar $MODDIR/module.prop $MODDIR/penfast_action; ls -l $MODDIR"
+  "$ADB" push "$SRC/penpatch_run.sh" /data/local/tmp/pf_penpatch.sh >/dev/null || return 1
+  sh_su "mkdir -p $MODDIR; cp /data/local/tmp/penfast.jar $MODDIR/penfast.jar; cp /data/local/tmp/pf_service.sh $MODDIR/service.sh; cp /data/local/tmp/pf_run.sh $MODDIR/penfast_run.sh; cp /data/local/tmp/pf_penpatch.sh $MODDIR/penpatch_run.sh; cp /data/local/tmp/pf_module.prop $MODDIR/module.prop; cp /data/local/tmp/pf_action $MODDIR/penfast_action; chmod 755 $MODDIR/service.sh $MODDIR/penfast_run.sh $MODDIR/penpatch_run.sh; chmod 644 $MODDIR/penfast.jar $MODDIR/module.prop $MODDIR/penfast_action; ls -l $MODDIR"
 }
 
 start_daemon() {
@@ -47,11 +48,15 @@ on() {
   local bk
   bk="$(sh_su "cat $BACKUP" | tr -d '\r')"
   sh_su "echo '$bk' > $MODDIR/.orig_single_click"
+  # 书写锁点补丁：启动守护（发现 HAL 即给 libafepanel 打补丁；HAL 重启后自动重打）
+  sh_su "sh $MODDIR/penpatch_run.sh start" >/dev/null
   sleep 0.2
   status
 }
 
 off() {
+  sh_su "sh $MODDIR/penpatch_run.sh stop" >/dev/null 2>&1
+  echo "(注: 已写入 HAL 内存的书写补丁需重启 HAL 或设备才会还原)"
   sh_su "sh $MODDIR/penfast_run.sh stop"
   sh_su "V=\$(cat $BACKUP 2>/dev/null); if [ -z \"\$V\" ] || [ \"\$V\" = null ]; then V=\$(cat $MODDIR/.orig_single_click 2>/dev/null); fi; if [ -z \"\$V\" ] || [ \"\$V\" = null ] || [ \"\$V\" = 0 ]; then V=1; fi; settings put global ipe_pencil_single_click \$V; echo restored_single_click=\$V"
   status
@@ -66,6 +71,8 @@ status() {
   sh_su 'tail -n 15 /data/local/tmp/penfast.log 2>/dev/null || echo "(no log)"'
   echo "--- backup ---"
   sh_su 'cat /data/local/tmp/pen_button_backup 2>/dev/null || echo none'
+  echo "--- penpatch (书写锁点补丁) ---"
+  sh_su 'sh /data/adb/modules/oppopad_pen_lowlatency/penpatch_run.sh status 2>/dev/null | tail -n 3'
 }
 
 case "${1:-status}" in

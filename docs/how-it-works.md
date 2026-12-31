@@ -105,3 +105,15 @@ receiverPermission : com.oplus.ipemanager.permission.receiver.DOUBLE_CLICK
   3. 应用监听 `com.oplus.ipemanager.action.PENCIL_SINGLE_CLICK`。
 - 若其它 ColorOS/OxygenOS 机型改动了 action 名或设置名，改 `PenFast.java` 顶部常量重新 `root-module/build.sh` 即可；`docs/compatibility.md` 给出了验证与适配步骤。
 - 无障碍版同理，只有 `SCANCODE_KEY_F21`、`ACTION`、`SETTING` 三个常量需要按机型核对。
+
+## 7. 书写锁点补丁（PenPatch，v1.3）
+
+- 链路：Goodix GT9966 → HBP → HAL `AppStylusProc` → `AppStylusCoorAngleProcPkg` → `AppStylusCoorOpt`（坐标优化/滤波/死区）→ `AppStylusCoorTrans`/后处理 → `/dev/input/event4` → 应用。
+- `AppStylusCoorOpt` 末尾（0xbf608 一带）的死区逻辑：
+  `|C-P| ≤ w25 → 输出 P`；否则 `输出 = P + (C-P)(|C-P|-w25)/|C-P|`。
+- `w25`：基础 60（代码常量）＋ `gstStylusFilterCfg` 字段（`cfg[4]`/`[5]`/`[8]`/`[9..10]`/`[11..12]`，默认 50/80/32/50/100）＋ 落笔前 32 帧的“首点加成”（`cfg[11..12]`=100，受 `guwStylusFirstTipIncDisEn` 控制）＋ `guwStylusFirstFilter` 下限；另有自适应状态 `gstStylusCoordGbl+0x16f/0x171`（实测可降到约 15）。
+- PenPatch（`root-module/src/com/penfast/PenPatch.java`，由 `penpatch_run.sh` 守护）：
+  1. 清 `gstStylusFilterCfg` 死区字段、`guwStylusFirstFilter`、`gubJitterMode`；
+  2. 改 `0xbf60c: b.le 0xbf680 → nop`（永不进入保持分支）与 `0xbf630: sub w14,w0,w25,uxh → add w14,w0,#0`（回拉系数变 1）。
+  3. 写前校验原字节（`cfg` 原 16 字节、两条指令原码），不符则跳过；HAL 重启由守护自动重打。
+- 相关但**不是**根因：`sys_touch_scene_config.xml` 的 `pen_sensitive_level`（OPPO 对笔记/绘图 App 设 3，默认 255；经 HAL `setTouchSceneHandle` → `libafe` 发触控固件命令 0x56；注意 255 在 HAL 里不会下发，需 254 之类非 255 值）。实测 3→254 锁点帧数不变。

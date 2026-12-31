@@ -62,4 +62,9 @@ ORIG="$MODDIR/.orig_single_click"
       echo "penfast NOT running; single_click left unchanged" >> "$LOG"
     fi
   fi
+
+  # ---- 4) penpatch: 去掉 Goodix 手写笔算法的首点死区锁点（改 HAL 进程内存，HAL 重启自动重打）----
+  if [ -f "$MODDIR/penpatch_run.sh" ] && [ -f "$MODDIR/penfast.jar" ]; then
+    echo "penpatch: $(sh "$MODDIR/penpatch_run.sh" start 2>&1)" >> "$LOG"
+  fi
 ) >/dev/null 2>&1 </dev/null &

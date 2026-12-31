@@ -112,6 +112,25 @@
 - v1.2 纯平板方式验证：`am start -n com.penfast.noroot/.MainActivity` 状态页显示「第 1 步 ✓ / 第 2 步 ✗」；在应用内点第 1 步按钮，系统成功打开 `com.oplus.ipemanager/.btadsorb.setting.activity.PencilSettingActivity`（手写笔页「笔身操作 → 单击按键」当前显示「关闭」，即 `ipe_pencil_single_click=0`）；系统手写笔页源码资源 `array/single_click_list` 确认提供「关闭」选项。
 - 结论：免 root 路径的主机侧延迟与 root 版同一量级（约 4 ms），远优于系统原路径的 430 ms；但改不了 sysfs/属性，书写侧优化仍需 root。纯平板方式无需任何电脑/adb/权限。
 
+## 4.4 书写锁点（v1.3，2027-01-01）
+
+方法：root 下内核 tracefs uprobe（按文件偏移打点）挂在 `libafepanel_gt9966.so`：
+`AppStylusProc` 入口(0x122b1c)、`AppStylusCoorOpt` 返回后(0x1251c8)、`AppStylusCoorSrc` 调用后(0xb836c)、`guiTipCnt` 写入点(0xb8264)、死区判定点(0xbb608)；每帧读取输出坐标/压力/状态、原始坐标、阈值与中间量。
+指标：每笔从落笔帧起，输出坐标第一次与首帧不同的帧数 k（锁点帧数；k=末帧即整笔被吞）；长笔画用互相关找输出相对原始坐标的最佳滞后。
+
+| 阶段 | 笔数 | 锁点帧数中位 | p90 / max | 整笔被吞 | 最佳滞后中位 | 残差中位 |
+|---|---|---|---|---|---|---|
+| 原始固件（level=3） | 129 | 15（41.7 ms） | 22 / 37 | 9 | — | — |
+| `pen_sensitive_level` 3→254 | 115 | 15（41.7 ms） | 21 / 34 | 2 | — | — |
+| 原始，逐层打点 | 201 | 15 | 22 / 31 | 6 | 3 帧（众数 7） | 19.5 |
+| 清 `gstStylusFilterCfg` 死区字段 | 173 | 3（8.3 ms） | 8 / 20 | 0 | 2 帧 | 9.0 |
+| 再打两条码补丁（v1.3） | 222 | **1（2.8 ms）** | **3 / 8** | **0** | **1 帧（众数 0）** | **5.5** |
+
+其他确认：
+- 原始坐标与坐标源全程逐帧变化（0 笔被吞）→ 锁点在算法输出级；
+- `pen_sensitive_level` 改 254 无效（见第 3 阶段说明）；
+- HAL 重启后（新 pid、新基址）`penpatch_run.sh` 守护自动重打补丁成功（读取内存核对 cfg=`2c 01 20 0f 00 00 50 00 00 00 00 00 00 04 9c 00`，指令 `1f2003d5` / `0e000011`）。
+
 ## 5. 复现
 
 ```bash

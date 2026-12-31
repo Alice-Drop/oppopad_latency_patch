@@ -1,6 +1,6 @@
 id=oppopad_pen_lowlatency
 name=PenFast 手写笔低延迟（OPPO/一加平板）
-version=v1.2
-versionCode=3
+version=v1.3
+versionCode=4
 author=PenFast contributors
-description=ColorOS/OxygenOS 手写笔低延迟模块：降低 Goodix HBP debug_level 去掉每帧 printk、关闭蓝牙笔休眠省电开关，并运行 penfast 按键守护进程（直接读笔设备 evdev 的 KEY_F21 按下事件，瞬间发送 PENCIL_SINGLE_CLICK 广播，取代系统 EventManager 等待抬起后 200ms 才广播的单击路径）。只改运行时 sysfs、属性与 Settings.Global，可随时停用回滚。
+description=ColorOS/OxygenOS 手写笔低延迟模块：1) 降低 Goodix HBP debug_level 去掉每帧 printk、关闭蓝牙笔休眠省电开关；2) penfast 按键守护（直接读笔设备 evdev 的 KEY_F21 按下事件，瞬间发送 PENCIL_SINGLE_CLICK 广播，取代系统等待抬起后 200ms 才广播的单击路径）；3) penpatch 书写锁点补丁（在 HAL 进程内去掉 Goodix 手写笔算法的首点死区锁点：清 gstStylusFilterCfg 死区参数并把“dx<=阈值则冻结/按比例回拉”改为逐帧全量跟随；HAL 重启后自动重打）。只改运行时 sysfs/属性/Settings 与 HAL 进程内存，不修改任何分区文件，可随时停用回滚。

@@ -6,6 +6,7 @@
 > **English summary** — Two hidden latency sources on OPPO/OnePlus tablets:
 > (1) the Goodix HBP touch driver ships with `debug_level=4`, logging every pen frame via `printk`; setting it to `1` removes that overhead (root).
 > (2) `OplusExSystemService`'s `EventManager` waits for the pen-button key-up **plus a 200 ms double-click window** before broadcasting `PENCIL_SINGLE_CLICK`. PenFast broadcasts on key-down instead.
+> (3) **Writing itself** (root): the Goodix stylus algorithm in `libafepanel_gt9966.so` (`AppStylusCoorOpt`) applies a "first-point dead zone": after pen-down the output coordinate is frozen for a median of 15 frames (41.7 ms) while the pen is already moving, then only catches up partially — short strokes get swallowed. PenPatch clears the dead-zone config (`gstStylusFilterCfg`) and patches two instructions so the output follows the candidate coordinate 1:1 every frame: freeze drops to a median of 1 frame, zero swallowed strokes.
 > Two selectable, coexisting modes: **Root mode** (KernelSU/Magisk module: writing-side fixes + key daemon, install once → auto-applies every boot) and **No-root mode** (zero-permission AccessibilityService APK, button fix only). The no-root APK works **entirely on the tablet** (set system "single click" to Off + enable the Accessibility service — no root, no PC, no adb), or can be applied in one click from a desktop GUI that ships as a **standalone single Windows .exe / macOS .app** (Python runtime + adb embedded — no Python or adb installation needed).
 
 ---
@@ -62,12 +63,48 @@
 | | **Root 方案（推荐 · 满血）** | **免 root 方案（仅按键）** |
 |---|---|---|
 | 拿到“按下”事件的方式 | `penfast` 守护进程直接读 `/dev/input/eventN` 的 `KEY_F21` | 无障碍服务 `onKeyEvent`（scanCode 191） |
-| 能修什么 | 书写（HBP 日志 + 蓝牙笔休眠）＋ 按键切换 | 仅按键切换 |
+| 能修什么 | 书写（HBP 日志 + 蓝牙笔休眠 + 算法首点死区锁点）＋ 按键切换 | 仅按键切换 |
 | 实测延迟 | 按键：evdev 按下→广播 1–5 ms（首按冷启 11 ms） | 按键：`evt_age_ms` 3 ms、`send_ms` 1 ms |
 | 需要什么 | 解锁 BL + **持久 root**（KernelSU / Magisk / APatch） | 什么都不用：不 root、不授权限、**不需要电脑/adb**（纯平板两步） |
 | 持久性 | 模块装一次，**每次开机自动生效**（长期） | 两个系统设置跨重启有效；应用保持开启即可（长期） |
 | 主要缺点 | 需要 root；系统“单击动作”设置会显示关闭 | 不含书写侧优化；需要用户在系统手写笔设置里把“单击按键”改成“关闭” |
 | 适合谁 | 已 root / 能刷 KernelSU 的用户 | 不想 root、只烦按键慢的用户 |
+
+### 第 3 阶段：书写本身 —— Goodix 手写笔算法的“首点死区锁点”
+
+前两阶段后按键已到毫秒级，但**书写仍然吞笔画**：写“两个”时“两”里人字的两撇、“个”上面人字的左撇大半被吞掉（系统便签同样复现，属系统性问题）。用 root 下内核 tracefs 的 uprobe 对 HAL 的笔迹算法库 `libafepanel_gt9966.so` 做逐帧打点（`AppStylusProc` / `AppStylusCoorOpt` 输入输出 / 原始坐标 / 状态计数），逐笔对比三层数据：
+
+| 层 | 落笔后是否逐帧变化 | 结论 |
+|---|---|---|
+| 原始坐标（`AppStylusCoorSrc` 从传感器通道数据算出的 X/Y） | 第 0 帧起每帧都变，0 笔被吞 | 固件 / IC 无问题 |
+| 坐标源 `gsiCoordXsrc/Ysrc` | 每帧更新 | 无问题 |
+| `AppStylusCoorOpt` 输出 | **落笔后冻结中位 15 帧（41.7 ms）**，整笔被吞 6/201 | 锁点在算法内 |
+
+反汇编 `AppStylusCoorOpt` 后定位到一段“死区 + 比例回拉”滤波：记上一帧输出为 `P`、本帧候选坐标为 `C`，阈值为 `w25`：
+
+```
+若 |C-P| ≤ w25:  输出 = P                              （坐标被按住 → 锁点）
+否则:            输出 = P + (C-P) × (|C-P| - w25) / |C-P| （只追回超过阈值的部分）
+```
+
+`w25` 每帧现算：基础 60 + 来自 BSS 配置结构 `gstStylusFilterCfg` 的加成（默认 `cfg[4]=50`、`cfg[5]=80`、`cfg[8]=32`、`cfg[9..10]=50`、`cfg[11..12]=100`），且落笔后前 32 帧再叠加“首点加成”100 → 落笔瞬间 `w25 ≈ 160–200` 单位，笔在 40 ms 内移动的距离追不过它，于是首点被钉住；短笔画整笔被吞。阈值里还有自适应状态（`gstStylusCoordGbl+0x16f/0x171`），只改配置最低只能降到 15。
+
+顺带排除的候选原因：OPPO 场景配置 `sys_touch_scene_config.xml` 里给笔记/绘图 App 设的 `pen_sensitive_level=3`（注释即“手写笔锁点参数”），实测改为 254（该值必须非 255 才会真正下发触控固件命令 0x56）后锁点帧数完全不变（15 帧 / 41.7 ms），因此不是它。
+
+**修复（PenPatch，v1.3 新增）**：root 身份改 HAL 进程内存（写时复制，不改分区文件）：
+
+1. `gstStylusFilterCfg` 死区相关字段清零（`cfg[4]/[5]/[8]/[9..10]/[11..12]`）；`guwStylusFirstFilter=0`；`gubJitterMode=0`；
+2. 两条 `.text` 指令（0xbf60c `b.le` → `nop`，0xbf630 `sub w14,w0,w25` → `add w14,w0,#0`）：永不进入“保持”分支，且回拉系数 `(|d|-w25)/|d|` 变为 `1`，输出每帧等于候选坐标（等价无死区、无回拉）。
+
+`penpatch_run.sh` 守护进程发现 HAL 进程（`vendor-oplus-hardware-touch-V2-hbp5-service`）启动/重启即自动重打补丁（幂等，带特征字节校验，固件布局不符则跳过不写）。写入前校验 `gstStylusFilterCfg` 特征字节与两处指令原码。
+
+| 指标（笔迹逐笔统计） | 补丁前 | 仅清配置 | 清配置 + 指令补丁（v1.3） |
+|---|---|---|---|
+| 落笔坐标冻结帧数（中位） | 15 帧（41.7 ms） | 3 帧（8.3 ms） | **1 帧（2.8 ms）** |
+| 冻结帧数 p90 / 最大 | 22 / 31 | 8 / 20 | **3 / 8** |
+| 整笔被吞（全程零位移） | 6 / 201 笔 | 0 / 173 笔 | **0 / 222 笔** |
+| 输出相对原始坐标的最佳滞后（中位） | 3 帧（最长 7） | 2 帧 | **1 帧（众数 0）** |
+| 输出-原始中位偏差（残差） | 19.5 | 9.0 | **5.5** |
 
 ### 最终结果
 
@@ -212,6 +249,8 @@ adb shell settings put secure accessibility_enabled 1
 |---|---|
 | 书写有效报告率 | 360 Hz（帧间隔 p50 2.77–2.78 ms，p95 3.3–3.4 ms，p99 3.85–4.40 ms） |
 | 压力归零 / 抬笔残留 / 疑似连线 / >8 px 跳变 | 0 / 0 / 0 / 0 |
+| 落笔坐标冻结帧数（中位，360 Hz） | 15 帧（41.7 ms）→ **1 帧（2.8 ms）**（v1.3，见第 3 阶段） |
+| 整笔被吞（全程零位移） | 6 / 201 → **0 / 222** |
 | 笔画数（两轮） | 63 / 96，全部正常 |
 | 系统原路径按键：evdev 按下 → 广播 | 中位 434.6 ms（376–472 ms） |
 | PenFast Root 路径：evdev 按下 → 广播 | 实测 1–5 ms（首按冷启动 11 ms） |
@@ -243,6 +282,8 @@ oppo-pen-lowlatency/
 │   ├── module.prop
 │   ├── service.sh             # 开机脚本（通用 HBP 路径探测）
 │   ├── penfast_run.sh         # 启停 + 监督重启
+│   ├── penpatch_run.sh        # 书写锁点补丁守护（发现/重启 HAL 即自动重打）
+│   ├── src/com/penfast/PenPatch.java  # 锁点补丁（清 gstStylusFilterCfg + 两条指令）
 │   ├── penfast.jar            # PenFast 守护进程（app_process 运行）
 │   ├── penfast_action         # 单击动作编号（默认 1）
 │   ├── src/com/penfast/PenFast.java

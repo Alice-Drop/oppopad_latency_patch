@@ -41,6 +41,7 @@ ROOT_FILES = [
     ("module.prop", "module.prop", "644"),
     ("service.sh", "service.sh", "755"),
     ("penfast_run.sh", "penfast_run.sh", "755"),
+    ("penpatch_run.sh", "penpatch_run.sh", "755"),
     ("penfast.jar", "penfast.jar", "644"),
     ("penfast_action", "penfast_action", "644"),
 ]
@@ -343,6 +344,14 @@ class Device:
         if now != "0":
             raise PenFastError(f"写入 {SETTING}=0 失败（当前 {now}）")
         log(f"[√] {SETTING} = {now}（系统旧单击路径已关闭，原值 {bk} 已备份）")
+
+        # 6) 启动书写锁点补丁守护（去掉 Goodix 手写笔算法的首点死区锁点；HAL 重启后自动重打）
+        out = self.su(f"sh {MODDIR}/penpatch_run.sh start")
+        time.sleep(0.5)
+        plog = self.su("tail -n 1 /data/local/tmp/penpatch.log 2>/dev/null").strip()
+        log("[√] penpatch 守护已启动（书写锁点补丁）: " + (out.strip() or "ok"))
+        if plog:
+            log("    " + plog.split(" ", 1)[-1])
         if persistent:
             log(f"[√] 检测到持久 root: {persistent} → 模块已就位，每次开机自动生效。")
         else:
@@ -417,10 +426,16 @@ class Device:
         st = self.status()
         if st["root"]:
             self._stop_penfast(log)
+            self.su("sh " + MODDIR + "/penpatch_run.sh stop 2>/dev/null; "
+                    "pkill -9 -f penpatch_supervisor 2>/dev/null; true")
+            log('[√] 已停止 penpatch 守护（若 HAL 内存补丁需立即还原：重启 HAL 或重启设备）')
             v = self._restore_setting()
             log(f"[√] {SETTING} 已恢复为 {v}")
             self._disable_noroot_service(log)
             if uninstall:
+                # 清除 HAL 进程内的书写锁点补丁（改的是进程内存，重启 HAL 即还原）
+                self.su("setprop ctl.restart vendor.touch-aidl-2")
+                log("[√] 已重启 touch HAL，清除其内存中的书写补丁")
                 node = self.hbp_node()
                 if node:
                     self.su(f'echo 4 > "{node}"')
