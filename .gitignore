@@ -17,3 +17,4 @@ pc-tool/platform-tools/windows/AdbWinUsbApi.dll
 pc-tool/platform-tools/windows/NOTICE.txt
 dist/PenFast-windows.exe
 dist/PenFast-Desktop-*.zip
+dist/PenFast-Desktop-linux.tar.gz

@@ -148,7 +148,7 @@
 
 想恢复系统原状：在手写笔设置里把「单击按键」改回原来的选项，并关闭无障碍服务即可（app 不会与系统重复触发：它只在系统单击动作=关闭时才工作）。
 
-### B/C. 电脑端工具（两个按钮；Windows 单文件 exe / macOS 独立 app，已内置 Python 与 adb）
+### B/C. 电脑端工具（两个按钮；Windows 单文件 exe / macOS 独立 app / Linux 免编译运行包）
 
 发布包由 PyInstaller 把 **Python 运行时（含 tkinter）+ 官方 adb（platform-tools 37.0.3）+ 免 root APK + root 模块文件** 全部打进单文件，**用户电脑不需要安装 Python，也不需要安装 adb**，下载双击即用：
 
@@ -156,7 +156,24 @@
 |---|---|---|
 | Windows（x64） | [`PenFast-windows.exe`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（Release 附件）（单文件 exe，16.5 MB）<br>或压缩包 [`PenFast-Desktop-windows.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（exe + README） | 双击运行。未做代码签名，SmartScreen 提示时点“更多信息 → 仍要运行”。在真实 Windows 11（10.0.26200）+ Python 3.12 上用 PyInstaller 6.22.3 构建 |
 | macOS（Intel + Apple Silicon） | [`PenFast-Desktop-macos.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（`PenFast.app`，13.5 MB） | 解压后双击 `PenFast.app`；首次打开如被 Gatekeeper 拦，右键 → 打开。PyInstaller 6.22.3 构建 |
-| Linux | 无预编译包 | 源码运行 `python3 pc-tool/PenFast.py`（需系统 python3 + tkinter）；仓库自带 linux 版 adb |
+| Linux（x86_64） | [`PenFast-Desktop-linux.tar.gz`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（Release 附件，4.6 MB） | **免编译、免 pip**：解压后 `cd PenFast && ./run-linux.sh`。只需系统自带的 python3（图形界面另需 python3-tk）；官方 linux 版 adb、v1.3 模块文件、免 root APK 均已内置 |
+
+**Linux 一键运行（无需编译）：**
+
+```bash
+tar -xzf PenFast-Desktop-linux.tar.gz
+cd PenFast
+./run-linux.sh                 # 图形界面（需要 python3 + tkinter）
+./run-linux.sh --status        # 或直接命令行：查看设备与当前方案
+./run-linux.sh --root          # 一键应用 Root 方案（满血：按键 + 书写锁点补丁）
+./run-linux.sh --noroot        # 一键应用免 root 方案（仅按键）
+./run-linux.sh --restore       # 恢复原状
+```
+
+- 图形界面依赖 `python3-tk`：Debian/Ubuntu `sudo apt install python3-tk`；Fedora/RHEL `sudo dnf install python3-tkinter`；Arch `sudo pacman -S tk`；openSUSE `sudo zypper install python3-tk`。没装也可以用上面的 `--status/--root/...` 命令行模式，不依赖 tkinter。
+- 自带 adb 是 Google 官方 `platform-tools` linux x86_64 版；**aarch64 Linux（如树莓派/ARM 服务器）** 会自动改用系统 adb（`sudo apt install android-tools-adb`）。
+- 若 `adb devices` 显示 `no permissions`：运行 `./run-linux.sh --setup-udev`（写入 OPPO 厂商 ID `22d9` 的 udev 规则，需 sudo），再重新插拔数据线。
+- 脚本同时兼容仓库源码目录（`pc-tool/run-linux.sh`）。
 
 > 发布包内嵌的 adb 来自 Google 官方 Android platform-tools（Windows 含 `AdbWinApi.dll`、`AdbWinUsbApi.dll`；adb 源码属于 AOSP，Apache-2.0 许可，`NOTICE-adb.txt` 已随发布包附带，仓库见 `pc-tool/platform-tools/NOTICE.txt`）。仓库源码检出后也可直接运行 `python3 pc-tool/PenFast.py`（需自装 pyinstaller 仅用于重新打包；运行时可用系统 `pc-tool/platform-tools/` 里的 adb）。
 
@@ -276,6 +293,8 @@ oppo-pen-lowlatency/
 │   ├── penfast_core.py        # adb 封装与操作逻辑（仅标准库，冻结/源码两种模式通用）
 │   ├── build_macos.sh         # macOS: PyInstaller 打包 PenFast.app → dist/PenFast-Desktop-macos.zip
 │   ├── build_windows.bat      # Windows: PyInstaller 打包单文件 PenFast.exe
+│   ├── build_linux.sh         # Linux: 免编译运行包 → dist/PenFast-Desktop-linux.tar.gz
+│   ├── run-linux.sh           # Linux 一键运行脚本（GUI/CLI、--setup-udev、缺 tkinter 提示）
 │   ├── run-macos.command / PenFast.bat   # 源码直接运行用
 │   └── platform-tools/        # 官方 adb（darwin / windows / linux + NOTICE.txt），打包时内嵌
 ├── root-module/               # Root 方案：KernelSU / Magisk 模块源码与产物
@@ -307,7 +326,8 @@ oppo-pen-lowlatency/
     ├── PenFast-noroot-v1.2.apk                  # 纯平板免 root APK
     ├── PenFast-windows.exe                      # Windows 单文件 exe（Release 附件，gitignore）
     ├── PenFast-Desktop-windows.zip              # exe + README（Release 附件）
-    └── PenFast-Desktop-macos.zip                # macOS PenFast.app（Release 附件）
+    ├── PenFast-Desktop-macos.zip                # macOS PenFast.app（Release 附件）
+    └── PenFast-Desktop-linux.tar.gz             # Linux 免编译运行包（Release 附件，gitignore）
 ```
 
 > 仓库不直接存放体积较大的二进制（adb、exe、app）；打包前运行 `pc-tool/fetch_platform_tools.sh` 重新下载官方 adb 到 `pc-tool/platform-tools/`，产物通过 GitHub Releases 分发。
@@ -322,6 +342,7 @@ no-root-app/build.sh       # 构建 dist/PenFast-noroot-v1.2.apk
 python3 -m pip install pyinstaller   # 仅打包电脑端单文件时需要（终端用户不需要）
 pc-tool/build_macos.sh     # macOS 上打包 PenFast.app → dist/PenFast-Desktop-macos.zip
 pc-tool/build_windows.bat  # Windows 上打包 build/win/PenFast.exe（PyInstaller onefile + windowed）
+pc-tool/build_linux.sh     # 打包 dist/PenFast-Desktop-linux.tar.gz（纯拷贝打包，无需编译）
 ```
 
 `PenFast-windows.exe` 由 `pc-tool/build_windows.bat` 在 Windows 11 + Python 3.12 + PyInstaller 6.22.3 上构建；`PenFast.app` 由 `pc-tool/build_macos.sh` 在 macOS 上用同一套源码打包。两者都带 `--self-test` 参数，可用于发布前自检（内嵌资源、adb、tkinter、设备连接）。
