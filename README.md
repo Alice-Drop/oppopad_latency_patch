@@ -154,8 +154,8 @@
 
 | 系统 | 发布包 | 说明 |
 |---|---|---|
-| Windows（x64） | [`PenFast-windows.exe`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（Release 附件）（单文件 exe，16.3 MB）<br>或压缩包 [`PenFast-Desktop-windows.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（exe + README） | 双击运行。未做代码签名，SmartScreen 提示时点“更多信息 → 仍要运行”。在真实 Windows 11（10.0.26200）+ Python 3.12 上用 PyInstaller 6.22.3 构建 |
-| macOS（Intel + Apple Silicon） | [`PenFast-Desktop-macos.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（`PenFast.app`，13 MB） | 解压后双击 `PenFast.app`；首次打开如被 Gatekeeper 拦，右键 → 打开。PyInstaller 6.22.3 构建 |
+| Windows（x64） | [`PenFast-windows.exe`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（Release 附件）（单文件 exe，16.5 MB）<br>或压缩包 [`PenFast-Desktop-windows.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（exe + README） | 双击运行。未做代码签名，SmartScreen 提示时点“更多信息 → 仍要运行”。在真实 Windows 11（10.0.26200）+ Python 3.12 上用 PyInstaller 6.22.3 构建 |
+| macOS（Intel + Apple Silicon） | [`PenFast-Desktop-macos.zip`](https://github.com/Alice-Drop/oppopad_latency_patch/releases/latest)（`PenFast.app`，13.5 MB） | 解压后双击 `PenFast.app`；首次打开如被 Gatekeeper 拦，右键 → 打开。PyInstaller 6.22.3 构建 |
 | Linux | 无预编译包 | 源码运行 `python3 pc-tool/PenFast.py`（需系统 python3 + tkinter）；仓库自带 linux 版 adb |
 
 > 发布包内嵌的 adb 来自 Google 官方 Android platform-tools（Windows 含 `AdbWinApi.dll`、`AdbWinUsbApi.dll`；adb 源码属于 AOSP，Apache-2.0 许可，`NOTICE-adb.txt` 已随发布包附带，仓库见 `pc-tool/platform-tools/NOTICE.txt`）。仓库源码检出后也可直接运行 `python3 pc-tool/PenFast.py`（需自装 pyinstaller 仅用于重新打包；运行时可用系统 `pc-tool/platform-tools/` 里的 adb）。
@@ -205,7 +205,7 @@ python3 pc-tool/PenFast.py --restore     # 恢复原状并移除模块/卸载应
 
 手动安装：
 
-1. 下载并刷入 [`dist/oppopad_pen_lowlatency-v1.2.zip`](dist/oppopad_pen_lowlatency-v1.2.zip)（KernelSU / Magisk / APatch），重启；
+1. 下载并刷入 [`dist/oppopad_pen_lowlatency-v1.3.zip`](dist/oppopad_pen_lowlatency-v1.3.zip)（KernelSU / Magisk / APatch），重启；
 2. 或电脑命令行：`tools/pen_fastbutton.sh on`（部署并立即生效，无需重启）；
 3. 验证：`tools/pen_fastbutton.sh status`、`tools/check_device.sh`，按一下笔键后看 `adb shell su -c 'tail -n 5 /data/local/tmp/penfast.log'`。
 
@@ -302,7 +302,8 @@ oppo-pen-lowlatency/
 │   ├── analyze_pen_events.py  # 事件流量化分析
 │   └── pen_tune.sh            # 旧版运行时开关（debug_level / prop）
 └── dist/                                       # 发布产物（小文件随仓库；大文件在 GitHub Releases）
-    ├── oppopad_pen_lowlatency-v1.2.zip          # Root 方案模块（KernelSU/Magisk）
+    ├── oppopad_pen_lowlatency-v1.3.zip          # Root 方案模块（KernelSU/Magisk，含 PenPatch）
+    ├── oppopad_pen_lowlatency-v1.2.zip          # 旧版模块（无书写锁点补丁）
     ├── PenFast-noroot-v1.2.apk                  # 纯平板免 root APK
     ├── PenFast-windows.exe                      # Windows 单文件 exe（Release 附件，gitignore）
     ├── PenFast-Desktop-windows.zip              # exe + README（Release 附件）
@@ -316,7 +317,7 @@ oppo-pen-lowlatency/
 需要 JDK（javac/keytool）与 Android SDK build-tools（`d8`、`aapt2`、`zipalign`、`apksigner`）以及任一 `android.jar`。
 
 ```bash
-root-module/build.sh       # 编译 penfast.jar 并打包 dist/oppopad_pen_lowlatency-v1.2.zip
+root-module/build.sh       # 编译 penfast.jar（PenFast+PenPatch）并打包 dist/oppopad_pen_lowlatency-v1.3.zip
 no-root-app/build.sh       # 构建 dist/PenFast-noroot-v1.2.apk
 python3 -m pip install pyinstaller   # 仅打包电脑端单文件时需要（终端用户不需要）
 pc-tool/build_macos.sh     # macOS 上打包 PenFast.app → dist/PenFast-Desktop-macos.zip
