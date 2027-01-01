@@ -9,6 +9,11 @@
 > (3) **Writing itself** (root): the Goodix stylus algorithm in `libafepanel_gt9966.so` (`AppStylusCoorOpt`) applies a "first-point dead zone": after pen-down the output coordinate is frozen for a median of 15 frames (41.7 ms) while the pen is already moving, then only catches up partially — short strokes get swallowed. PenPatch clears the dead-zone config (`gstStylusFilterCfg`) and patches two instructions so the output follows the candidate coordinate 1:1 every frame: freeze drops to a median of 1 frame, zero swallowed strokes.
 > Two selectable, coexisting modes: **Root mode** (KernelSU/Magisk module: writing-side fixes + key daemon, install once → auto-applies every boot) and **No-root mode** (zero-permission AccessibilityService APK, button fix only). The no-root APK works **entirely on the tablet** (set system "single click" to Off + enable the Accessibility service — no root, no PC, no adb), or can be applied in one click from a desktop GUI that ships as a **standalone single Windows .exe / macOS .app** (Python runtime + adb embedded — no Python or adb installation needed).
 
+## 下载
+平板有root的直接下载自己电脑对应的版本（[Windows](https://github.com/Alice-Drop/oppopad_latency_patch/releases/download/v1.3.0/PenFast-windows.exe)、[macOS](https://github.com/Alice-Drop/oppopad_latency_patch/releases/download/v1.3.0/PenFast-Desktop-macos.zip)、[Linux](https://github.com/Alice-Drop/oppopad_latency_patch/releases/download/v1.3.0/PenFast-Desktop-linux.tar.gz)），然后把平板连接到电脑上用电脑端工具修复即可。直接修复所有问题。
+
+没有root的就下载[apk](https://github.com/Alice-Drop/oppopad_latency_patch/releases/download/v1.3.0/PenFast-noroot-v1.2.apk)，不过只能修复按键的延迟的46%。
+
 ---
 
 ## 1. 问题现象
